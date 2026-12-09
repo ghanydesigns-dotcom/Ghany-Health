@@ -65,7 +65,7 @@ window.LAB_DATA = {
       results: [R("2025-12-26",0.5), R("2026-07-20",0.5), R("2026-08-20",0.3)] },
     { id: "neuta", name: "Neutrophils (abs)", unit: "x10^9/L", category: "Differential", low: 2, high: 7,
       results: [R("2025-12-26",2.92), R("2026-07-20",4.09), R("2026-08-20",3.29)] },
-    { id: "lymphа", name: "Lymphocytes (abs)", unit: "x10^9/L", category: "Differential", low: 1, high: 4.8,
+    { id: "lympha", name: "Lymphocytes (abs)", unit: "x10^9/L", category: "Differential", low: 1, high: 4.8,
       results: [R("2025-12-26",2.64), R("2026-07-20",1.8), R("2026-08-20",3.13)] },
     { id: "monoa", name: "Monocytes (abs)", unit: "x10^9/L", category: "Differential", low: 0.2, high: 1,
       results: [R("2025-12-26",0.35), R("2026-07-20",0.45), R("2026-08-20",0.39)] },
