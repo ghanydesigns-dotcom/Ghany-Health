@@ -10,17 +10,24 @@
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--mute:#98989f;--line:#2c2c2e;--band:rgba(48,209,88,.14)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:32px;margin:8px 0 4px;letter-spacing:-.5px}
 .sub{color:var(--mute);font-size:14px;margin-bottom:16px}
-.badge{display:inline-block;background:var(--warn);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
+.badge[hidden]{display:none!important}.badge{display:inline-block;background:var(--warn);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
 .tabs{display:flex;background:var(--card);border-radius:10px;padding:3px;margin-bottom:18px}
 .tabs{overflow-x:auto}.tabs button{flex:1;white-space:nowrap;padding-inline:14px!important;border:0;background:none;color:var(--text);padding:8px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
 .tabs button.on{background:var(--bg)}
 h2{font-size:20px;margin:22px 4px 8px}
-.cat{margin-top:10px}.cat-h{display:flex;align-items:center;gap:10px;width:100%;background:var(--card);color:var(--text);border:0;border-radius:14px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;text-align:left}
-.cat-h span:first-child{flex:1}.cat-h .cnt{font-size:13px;font-weight:600;color:var(--mute)}.cat-h .chev{font-size:22px;color:var(--mute);transition:transform .15s}.cat-h[aria-expanded="true"] .chev{transform:rotate(90deg)}
-.cat .grid{margin-top:10px}.grid[hidden]{display:none}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;align-items:start}
+.cat-h{display:block;background:var(--card);color:var(--text);border:2px solid transparent;border-radius:16px;padding:14px;font:inherit;cursor:pointer;text-align:left;min-width:0}
+.cat-h[aria-expanded="true"]{border-color:var(--accent)}
+.cat-h .ct{display:flex;align-items:center;gap:8px;font-size:16px}.cat-h .ct b{flex:1;line-height:1.2}
+.cat-h .dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
+.cat-h.ok .dot{background:var(--ok)}.cat-h.bad .dot{background:var(--bad)}
+.cat-h .cs{margin-top:8px;font-weight:700;font-size:15px}.cat-h.ok .cs{color:var(--ok)}.cat-h.bad .cs{color:var(--bad)}.cat-h.none .cs{color:var(--mute)}
+.cat-h .cn{margin-top:2px;font-size:12px;color:var(--mute)}
+.cat-h .chev{font-size:20px;color:var(--mute);transition:transform .15s}.cat-h[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.cat-body{grid-column:1/-1}.grid[hidden]{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{background:var(--card);border-radius:16px;padding:14px;cursor:pointer;border:0;text-align:left;font:inherit;color:inherit}
 .card .n{font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center}
@@ -74,13 +81,22 @@ function spark(m) {
 }
 
 const openCats = new Set();  // categories stay open when you come back from a detail view
+// Overall status of a category = status of the LATEST result of each metric in it
+function catSummary(ms) {
+  const st = ms.map(m => status(m, last(m))), hi = st.filter(x => x === "high").length, lo = st.filter(x => x === "low").length;
+  const ok = st.filter(x => x === "ok").length, rated = ok + hi + lo;
+  const cls = hi + lo ? "bad" : rated ? "ok" : "none";
+  const text = hi + lo ? [hi ? hi + " high" : "", lo ? lo + " low" : ""].filter(Boolean).join(" · ") : rated ? "All in range" : "No ranges";
+  return {cls, text, ok, rated};
+}
 function home() {
   const cats = [...new Set(D.metrics.map(m => m.category))];
-  view.innerHTML = cats.map(c => { const ms = D.metrics.filter(m => m.category === c), open = openCats.has(c);
-    return `<section class="cat"><button class="cat-h" data-c="${c}" aria-expanded="${open}"><span>${c}</span><span class="cnt">${ms.length}</span><span class="chev">›</span></button><div class="grid" ${open ? "" : "hidden"}>${ms.map(m => {
+  view.innerHTML = `<div class="cats">` + cats.map(c => { const ms = D.metrics.filter(m => m.category === c), open = openCats.has(c), sm = catSummary(ms);
+    return `<button class="cat-h ${sm.cls}" data-c="${c}" aria-expanded="${open}"><div class="ct"><span class="dot"></span><b>${c}</b><span class="chev">›</span></div><div class="cs">${sm.text}</div><div class="cn">${sm.rated ? sm.ok + " of " + sm.rated + " in range · " : ""}${ms.length} test${ms.length > 1 ? "s" : ""}</div></button>
+    <div class="grid cat-body" data-b="${c}" ${open ? "" : "hidden"}>${ms.map(m => {
     const r = last(m), s = status(m, r);
     return `<button class="card" data-id="${m.id}"><div class="n">${m.name}<span class="chip ${s}">${label(s)}</span></div><div class="v">${r[1]}<small>${m.unit}</small></div><div class="d">${fmtDT(r[4].col)}</div><div class="d">${r[4].lab} · ${m.results.length} result${m.results.length > 1 ? "s" : ""}</div>${spark(m)}</button>`;
-  }).join("")}</div></section>`; }).join("");
+  }).join("")}</div>`; }).join("") + `</div>`;
   view.querySelectorAll(".cat-h").forEach(h => h.onclick = () => {
     const c = h.dataset.c, open = h.getAttribute("aria-expanded") !== "true";
     h.setAttribute("aria-expanded", open); h.nextElementSibling.hidden = !open;
