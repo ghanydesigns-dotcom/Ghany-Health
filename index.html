@@ -18,6 +18,9 @@ h1{font-size:32px;margin:8px 0 4px;letter-spacing:-.5px}
 .tabs{overflow-x:auto}.tabs button{flex:1;white-space:nowrap;padding-inline:14px!important;border:0;background:none;color:var(--text);padding:8px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
 .tabs button.on{background:var(--bg)}
 h2{font-size:20px;margin:22px 4px 8px}
+.cat{margin-top:10px}.cat-h{display:flex;align-items:center;gap:10px;width:100%;background:var(--card);color:var(--text);border:0;border-radius:14px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;text-align:left}
+.cat-h span:first-child{flex:1}.cat-h .cnt{font-size:13px;font-weight:600;color:var(--mute)}.cat-h .chev{font-size:22px;color:var(--mute);transition:transform .15s}.cat-h[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.cat .grid{margin-top:10px}.grid[hidden]{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{background:var(--card);border-radius:16px;padding:14px;cursor:pointer;border:0;text-align:left;font:inherit;color:inherit}
 .card .n{font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center}
@@ -70,12 +73,19 @@ function spark(m) {
   return `<svg viewBox="0 0 ${w} ${h}" style="margin-top:8px"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(p => p.join(",")).join(" ")}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3.5" fill="var(--accent)"/></svg>`;
 }
 
+const openCats = new Set();  // categories stay open when you come back from a detail view
 function home() {
   const cats = [...new Set(D.metrics.map(m => m.category))];
-  view.innerHTML = cats.map(c => `<h2>${c}</h2><div class="grid">${D.metrics.filter(m => m.category === c).map(m => {
+  view.innerHTML = cats.map(c => { const ms = D.metrics.filter(m => m.category === c), open = openCats.has(c);
+    return `<section class="cat"><button class="cat-h" data-c="${c}" aria-expanded="${open}"><span>${c}</span><span class="cnt">${ms.length}</span><span class="chev">›</span></button><div class="grid" ${open ? "" : "hidden"}>${ms.map(m => {
     const r = last(m), s = status(m, r);
     return `<button class="card" data-id="${m.id}"><div class="n">${m.name}<span class="chip ${s}">${label(s)}</span></div><div class="v">${r[1]}<small>${m.unit}</small></div><div class="d">${fmtDT(r[4].col)}</div><div class="d">${r[4].lab} · ${m.results.length} result${m.results.length > 1 ? "s" : ""}</div>${spark(m)}</button>`;
-  }).join("")}</div>`).join("");
+  }).join("")}</div></section>`; }).join("");
+  view.querySelectorAll(".cat-h").forEach(h => h.onclick = () => {
+    const c = h.dataset.c, open = h.getAttribute("aria-expanded") !== "true";
+    h.setAttribute("aria-expanded", open); h.nextElementSibling.hidden = !open;
+    open ? openCats.add(c) : openCats.delete(c);
+  });
   view.querySelectorAll(".card").forEach(b => b.onclick = () => detail(b.dataset.id));
 }
 
