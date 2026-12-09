@@ -15,7 +15,7 @@ h1{font-size:32px;margin:8px 0 4px;letter-spacing:-.5px}
 .sub{color:var(--mute);font-size:14px;margin-bottom:16px}
 .badge{display:inline-block;background:var(--warn);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
 .tabs{display:flex;background:var(--card);border-radius:10px;padding:3px;margin-bottom:18px}
-.tabs button{flex:1;border:0;background:none;color:var(--text);padding:8px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+.tabs{overflow-x:auto}.tabs button{flex:1;white-space:nowrap;padding-inline:14px!important;border:0;background:none;color:var(--text);padding:8px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
 .tabs button.on{background:var(--bg)}
 h2{font-size:20px;margin:22px 4px 8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
@@ -25,7 +25,7 @@ h2{font-size:20px;margin:22px 4px 8px}
 .card .v small{font-size:13px;color:var(--mute);font-weight:500;margin-left:4px}
 .card .d{font-size:12px;color:var(--mute)}
 .chip{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;color:#fff}
-.ok{background:var(--ok)}.high,.low{background:var(--bad)}
+.ok{background:var(--ok)}.high,.low{background:var(--bad)}.none{background:var(--mute)}.note{font-size:13px;background:var(--bg);border-radius:10px;padding:8px 10px;margin:10px 0;color:var(--mute)}.tw{overflow-x:auto}
 .back{border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;padding:4px 0;margin-bottom:6px}
 .panel{background:var(--card);border-radius:16px;padding:16px}
 .seg{display:flex;gap:6px;margin:10px 0}
@@ -47,17 +47,21 @@ th{color:var(--mute);font-weight:600;font-size:12px}
 <div class="wrap">
   <h1>Ghany Health <span id="sb" class="badge" hidden>Sample data</span></h1>
   <div class="sub" id="sub"></div>
-  <div class="tabs"><button id="t1" class="on">Results</button><button id="t2">Medical history</button></div>
+  <div class="tabs" id="tabs"></div>
   <div id="view"></div>
 </div>
 <script src="data/data.js"></script>
 <script>
 const D = window.LAB_DATA, $ = s => document.querySelector(s), view = $("#view");
 let range = "all";
-const fmt = d => new Date(d + "T00:00").toLocaleDateString(undefined, {year:"numeric", month:"short", day:"numeric"});
-const status = (m, v) => (m.low != null && v < m.low) ? "low" : (m.high != null && v > m.high) ? "high" : "ok";
-const label = s => ({ok: "In range", low: "Low", high: "High"}[s]);
-const rangeText = m => m.low != null && m.high != null ? `${m.low}–${m.high}` : m.low != null ? `≥ ${m.low}` : `≤ ${m.high}`;
+// result = [date, value, lowOverride, highOverride, panel{lab,kind,col,res}]
+D.metrics.forEach(m => m.results.sort((a, b) => a[4].col.localeCompare(b[4].col)));
+const fmtD = c => new Date(c.length === 10 ? c + "T00:00" : c).toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"});
+const fmtDT = c => fmtD(c) + " · " + c.slice(11, 16);
+const rng = (m, r) => (r[2] !== undefined || r[3] !== undefined) ? [r[2], r[3]] : [m.low, m.high];
+const status = (m, r) => { const [lo, hi] = rng(m, r), v = r[1]; if (lo == null && hi == null) return "none"; return (lo != null && v < lo) ? "low" : (hi != null && v > hi) ? "high" : "ok"; };
+const label = s => ({ok: "In range", low: "Low", high: "High", none: "No range"}[s]);
+const rangeText = (lo, hi) => lo == null && hi == null ? "—" : lo != null && hi != null ? `${lo}–${hi}` : lo != null ? `≥ ${lo}` : `≤ ${hi}`;
 const last = m => m.results[m.results.length - 1];
 
 function spark(m) {
@@ -69,60 +73,72 @@ function spark(m) {
 function home() {
   const cats = [...new Set(D.metrics.map(m => m.category))];
   view.innerHTML = cats.map(c => `<h2>${c}</h2><div class="grid">${D.metrics.filter(m => m.category === c).map(m => {
-    const [d, v] = last(m), s = status(m, v);
-    return `<button class="card" data-id="${m.id}"><div class="n">${m.name}<span class="chip ${s}">${label(s)}</span></div><div class="v">${v}<small>${m.unit}</small></div><div class="d">${fmt(d)}</div>${spark(m)}</button>`;
+    const r = last(m), s = status(m, r);
+    return `<button class="card" data-id="${m.id}"><div class="n">${m.name}<span class="chip ${s}">${label(s)}</span></div><div class="v">${r[1]}<small>${m.unit}</small></div><div class="d">${fmtDT(r[4].col)}</div><div class="d">${r[4].lab} · ${m.results.length} result${m.results.length > 1 ? "s" : ""}</div>${spark(m)}</button>`;
   }).join("")}</div>`).join("");
   view.querySelectorAll(".card").forEach(b => b.onclick = () => detail(b.dataset.id));
 }
 
 function detail(id) {
   const m = D.metrics.find(x => x.id === id);
-  const all = m.results.map(r => ({t: new Date(r[0] + "T00:00").getTime(), d: r[0], v: r[1]}));
+  const all = m.results.map(r => ({t: new Date(r[4].col).getTime(), r, v: r[1]}));
   const end = all.at(-1).t, span = {"6m": 183, "1y": 365, all: 1e5}[range] * 864e5;
   const pts = all.filter(p => p.t >= end - span);
   const W = 700, H = 280, L = 44, R = 16, T = 16, B = 30;
   const vals = pts.map(p => p.v).concat([m.low, m.high].filter(x => x != null));
   let mn = Math.min(...vals), mx = Math.max(...vals); const pad = (mx - mn || 1) * .15; mn -= pad; mx += pad;
-  const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1;
-  const X = t => L + (pts.length < 2 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
+  const t0 = pts[0].t, t1 = pts.at(-1).t;
+  const X = t => L + (pts.length < 2 || t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
   const Y = v => T + (1 - (v - mn) / (mx - mn)) * (H - T - B);
+  const hasBand = m.low != null || m.high != null;
   const bandTop = Y(m.high != null ? m.high : mx), bandBot = Y(m.low != null ? m.low : mn);
   let g = "";
   for (let i = 0; i <= 4; i++) { const v = mn + (mx - mn) * i / 4, y = Y(v); g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${v.toFixed(v < 20 ? 1 : 0)}</text>`; }
-  const xl = pts.map(p => `<text x="${X(p.t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--mute)">${new Date(p.t).toLocaleDateString(undefined, {month: "short", year: "2-digit"})}</text>`).join("");
+  const xl = pts.map(p => `<text x="${X(p.t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--mute)">${new Date(p.t).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "2-digit"})}</text>`).join("");
   const path = pts.map((p, i) => (i ? "L" : "M") + X(p.t) + "," + Y(p.v)).join(" ");
-  const dots = pts.map((p, i) => `<circle class="pt" data-i="${i}" cx="${X(p.t)}" cy="${Y(p.v)}" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="2.5"/>`).join("");
-  const [ld, lv] = last(m), s = status(m, lv);
-  view.innerHTML = `<button class="back">‹ Results</button><div class="panel" style="position:relative">
+  const dots = pts.map((p, i) => `<circle class="pt" data-i="${i}" cx="${X(p.t)}" cy="${Y(p.v)}" r="6" fill="var(--card)" stroke="${status(m, p.r) === "ok" || status(m, p.r) === "none" ? "var(--accent)" : "var(--bad)"}" stroke-width="2.5"/>`).join("");
+  const lr = last(m), s = status(m, lr), [llo, lhi] = rng(m, lr);
+  const differs = m.results.some(r => r[2] !== undefined || r[3] !== undefined);
+  view.innerHTML = `<button class="back">‹ Lab results</button><div class="panel" style="position:relative">
     <div class="n" style="font-weight:600">${m.name}</div>
-    <div style="font-size:34px;font-weight:700">${lv}<small style="font-size:15px;color:var(--mute);margin-left:4px">${m.unit}</small> <span class="chip ${s}" style="vertical-align:middle">${label(s)}</span></div>
-    <div class="d" style="color:var(--mute);font-size:13px">${fmt(ld)} · Reference ${rangeText(m)} ${m.unit}</div>
+    <div style="font-size:34px;font-weight:700">${lr[1]}<small style="font-size:15px;color:var(--mute);margin-left:4px">${m.unit}</small> <span class="chip ${s}" style="vertical-align:middle">${label(s)}</span></div>
+    <div class="d" style="color:var(--mute);font-size:13px">Collected ${fmtDT(lr[4].col)} · Resulted ${fmtDT(lr[4].res)}<br>${lr[4].lab} · Reference ${rangeText(llo, lhi)} ${m.unit}</div>
+    ${m.note ? `<div class="note">${m.note}</div>` : ""}
     <div class="seg">${[["6m","6M"],["1y","1Y"],["all","All"]].map(([k, l]) => `<button data-r="${k}" class="${range === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <svg viewBox="0 0 ${W} ${H}"><rect x="${L}" y="${bandTop}" width="${W - L - R}" height="${Math.max(bandBot - bandTop, 0)}" fill="var(--band)"/>${g}${xl}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+    <svg viewBox="0 0 ${W} ${H}">${hasBand ? `<rect x="${L}" y="${bandTop}" width="${W - L - R}" height="${Math.max(bandBot - bandTop, 0)}" fill="var(--band)"/>` : ""}${g}${xl}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+    ${differs ? `<div class="d" style="color:var(--mute);font-size:12px">Green band = Al Mokhtabar range. Some results use another lab's range (see table); red dots are flagged against the range that lab printed.</div>` : ""}
     <div class="tip" id="tip"></div>
-    <table><tr><th>Date</th><th>Value</th><th>Status</th></tr>${[...m.results].reverse().map(r => `<tr><td>${fmt(r[0])}</td><td>${r[1]} ${m.unit}</td><td><span class="chip ${status(m, r[1])}">${label(status(m, r[1]))}</span></td></tr>`).join("")}</table></div>`;
+    <div class="tw"><table><tr><th>Collected</th><th>Value</th><th>Range</th><th>Status</th><th>Lab · resulted</th></tr>${[...m.results].reverse().map(r => { const [lo, hi] = rng(m, r), st = status(m, r); return `<tr><td>${fmtDT(r[4].col)}</td><td>${r[1]} ${m.unit}</td><td>${rangeText(lo, hi)}</td><td><span class="chip ${st}">${label(st)}</span></td><td>${r[4].lab}<br><small>${fmtDT(r[4].res)}</small></td></tr>`; }).join("")}</table></div></div>`;
   view.querySelector(".back").onclick = home;
   view.querySelectorAll(".seg button").forEach(b => b.onclick = () => { range = b.dataset.r; detail(id); });
-  const tip = $("#tip"), svg = view.querySelector("svg:not(.x)");
+  const tip = $("#tip");
   view.querySelectorAll(".pt").forEach(c => {
     const show = () => { const p = pts[c.dataset.i], r = c.getBoundingClientRect(), pr = c.closest(".panel").getBoundingClientRect();
-      tip.textContent = `${fmt(p.d)} · ${p.v} ${m.unit}`; tip.style.display = "block";
-      tip.style.left = Math.min(Math.max(r.left - pr.left - 50, 4), pr.width - 150) + "px"; tip.style.top = (r.top - pr.top - 30) + "px"; };
+      tip.textContent = `${fmtDT(p.r[4].col)} · ${p.v} ${m.unit}`; tip.style.display = "block";
+      tip.style.left = Math.min(Math.max(r.left - pr.left - 70, 4), pr.width - 220) + "px"; tip.style.top = (r.top - pr.top - 30) + "px"; };
     c.onmouseenter = show; c.onclick = show; c.onmouseleave = () => tip.style.display = "none";
   });
 }
 
 function history() {
-  const h = [...D.history].sort((a, b) => b.date.localeCompare(a.date));
-  view.innerHTML = `<h2>Medical history</h2><div class="tl">${h.map(e => `<div class="ev"><div class="t">${fmt(e.date)} · ${e.type}</div><b>${e.title}</b><div style="font-size:14px;color:var(--mute)">${e.notes || ""}</div></div>`).join("")}</div>`;
+  const h = [...D.history].sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
+  view.innerHTML = `<h2>Medical history</h2><div class="tl">${h.map(e => `<div class="ev"><div class="t">${fmtD(e.date)}${e.time ? " · " + e.time : ""} · ${e.type}</div><b>${e.title}</b><div style="font-size:14px;color:var(--mute)">${e.notes || ""}</div>${e.details ? `<div class="tw"><table><tr><th>Test</th><th>Result</th><th>Reference</th></tr>${e.details.map(d => `<tr><td>${d[0]}</td><td>${d[1]}</td><td>${d[2] || ""}</td></tr>`).join("")}</table></div>` : ""}</div>`).join("")}</div>`;
 }
 
-function tab(n) { $("#t1").classList.toggle("on", n === 1); $("#t2").classList.toggle("on", n === 2); n === 1 ? home() : history(); }
-$("#t1").onclick = () => tab(1); $("#t2").onclick = () => tab(2);
+// To add a tab (Medications, Scans, ...): add { id, label, render } here.
+const TABS = [
+  { id: "labs", label: "Lab results", render: home },
+  { id: "history", label: "Medical history", render: history }
+];
+function tab(id) {
+  $("#tabs").innerHTML = TABS.map(t => `<button data-t="${t.id}" class="${t.id === id ? "on" : ""}">${t.label}</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => tab(b.dataset.t));
+  TABS.find(t => t.id === id).render();
+}
 $("#sb").hidden = !D.sample;
-const n = D.metrics.reduce((a, m) => a + m.results.length, 0);
-$("#sub").textContent = `${D.metrics.length} metrics · ${n} results`;
-tab(1);
+const n = D.metrics.reduce((a, m) => a + m.results.length, 0), draws = new Set(D.metrics.flatMap(m => m.results.map(r => r[0]))).size;
+$("#sub").textContent = `${D.metrics.length} metrics · ${n} results · ${draws} collection dates`;
+tab("labs");
 </script>
 </body>
 </html>
