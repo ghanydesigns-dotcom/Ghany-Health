@@ -19,13 +19,11 @@ h1{font-size:32px;margin:8px 0 4px;letter-spacing:-.5px}
 .tabs button.on{background:var(--bg)}
 h2{font-size:20px;margin:22px 4px 8px}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;align-items:start}
-.cat-h{display:block;background:var(--card);color:var(--text);border:2px solid transparent;border-radius:16px;padding:14px;font:inherit;cursor:pointer;text-align:left;min-width:0}
-.cat-h[aria-expanded="true"]{border-color:var(--accent)}
+.cat-h{display:block;background:var(--card);color:var(--text);border:2px solid transparent;border-radius:16px;padding:14px 16px;font:inherit;cursor:pointer;text-align:left;min-width:0}
+.cat-h[aria-expanded="true"]{border-color:var(--line)}
 .cat-h .ct{display:flex;align-items:center;gap:8px;font-size:16px}.cat-h .ct b{flex:1;line-height:1.2}
-.cat-h .dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
-.cat-h.ok .dot{background:var(--ok)}.cat-h.bad .dot{background:var(--bad)}
-.cat-h .cs{margin-top:8px;font-weight:700;font-size:15px}.cat-h.ok .cs{color:var(--ok)}.cat-h.bad .cs{color:var(--bad)}.cat-h.none .cs{color:var(--mute)}
-.cat-h .cn{margin-top:2px;font-size:12px;color:var(--mute)}
+.cat-h .dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.cat-h.c-ok .dot{background:var(--ok)}.cat-h.c-bad .dot{background:var(--bad)}
 .cat-h .chev{font-size:20px;color:var(--mute);transition:transform .15s}.cat-h[aria-expanded="true"] .chev{transform:rotate(90deg)}
 .cat-body{grid-column:1/-1}.grid[hidden]{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
@@ -85,14 +83,14 @@ const openCats = new Set();  // categories stay open when you come back from a d
 function catSummary(ms) {
   const st = ms.map(m => status(m, last(m))), hi = st.filter(x => x === "high").length, lo = st.filter(x => x === "low").length;
   const ok = st.filter(x => x === "ok").length, rated = ok + hi + lo;
-  const cls = hi + lo ? "bad" : rated ? "ok" : "none";
+  const cls = hi + lo ? "c-bad" : rated ? "c-ok" : "c-none";
   const text = hi + lo ? [hi ? hi + " high" : "", lo ? lo + " low" : ""].filter(Boolean).join(" · ") : rated ? "All in range" : "No ranges";
   return {cls, text, ok, rated};
 }
 function home() {
   const cats = [...new Set(D.metrics.map(m => m.category))];
   view.innerHTML = `<div class="cats">` + cats.map(c => { const ms = D.metrics.filter(m => m.category === c), open = openCats.has(c), sm = catSummary(ms);
-    return `<button class="cat-h ${sm.cls}" data-c="${c}" aria-expanded="${open}"><div class="ct"><span class="dot"></span><b>${c}</b><span class="chev">›</span></div><div class="cs">${sm.text}</div><div class="cn">${sm.rated ? sm.ok + " of " + sm.rated + " in range · " : ""}${ms.length} test${ms.length > 1 ? "s" : ""}</div></button>
+    return `<button class="cat-h ${sm.cls}" data-c="${c}" aria-expanded="${open}"><div class="ct"><span class="dot" title="${sm.text}"></span><b>${c}</b><span class="chev">›</span></div></button>
     <div class="grid cat-body" data-b="${c}" ${open ? "" : "hidden"}>${ms.map(m => {
     const r = last(m), s = status(m, r);
     return `<button class="card" data-id="${m.id}"><div class="n">${m.name}<span class="chip ${s}">${label(s)}</span></div><div class="v">${r[1]}<small>${m.unit}</small></div><div class="d">${fmtDT(r[4].col)}</div><div class="d">${r[4].lab} · ${m.results.length} result${m.results.length > 1 ? "s" : ""}</div>${spark(m)}</button>`;
