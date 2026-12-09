@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghany Health</title>
+<meta name="claude:search" content="A personal health dashboard in the style of Apple Health, named Ghany Health. Summary cards show each lab metric with a sparkline and in-range status; tapping one opens a trend chart with the reference range and a table of readings. A second tab lists medical history as a timeline. Currently filled with clearly labelled sample data.">
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--text:#111;--mute:#6b6b76;--line:#e3e3e8;--ok:#1fa05a;--warn:#f08a00;--bad:#e5484d;--accent:#e5484d;--band:rgba(31,160,90,.12)}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--mute:#98989f;--line:#2c2c2e;--band:rgba(48,209,88,.14)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:32px;margin:8px 0 4px;letter-spacing:-.5px}
+.sub{color:var(--mute);font-size:14px;margin-bottom:16px}
+.badge{display:inline-block;background:var(--warn);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
+.tabs{display:flex;background:var(--card);border-radius:10px;padding:3px;margin-bottom:18px}
+.tabs button{flex:1;border:0;background:none;color:var(--text);padding:8px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--bg)}
+h2{font-size:20px;margin:22px 4px 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{background:var(--card);border-radius:16px;padding:14px;cursor:pointer;border:0;text-align:left;font:inherit;color:inherit}
+.card .n{font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.card .v{font-size:28px;font-weight:700;margin-top:6px}
+.card .v small{font-size:13px;color:var(--mute);font-weight:500;margin-left:4px}
+.card .d{font-size:12px;color:var(--mute)}
+.chip{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;color:#fff}
+.ok{background:var(--ok)}.high,.low{background:var(--bad)}
+.back{border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;padding:4px 0;margin-bottom:6px}
+.panel{background:var(--card);border-radius:16px;padding:16px}
+.seg{display:flex;gap:6px;margin:10px 0}
+.seg button{border:0;background:var(--bg);color:var(--text);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+svg{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:600;font-size:12px}
+.tl{position:relative;margin-left:8px;border-left:2px solid var(--line);padding-left:18px}
+.ev{position:relative;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.ev:before{content:"";position:absolute;left:-26px;top:18px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+.ev .t{font-size:12px;color:var(--mute)}.ev b{display:block;margin:2px 0}
+.tip{position:absolute;pointer-events:none;background:var(--text);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ghany Health <span id="sb" class="badge" hidden>Sample data</span></h1>
+  <div class="sub" id="sub"></div>
+  <div class="tabs"><button id="t1" class="on">Results</button><button id="t2">Medical history</button></div>
+  <div id="view"></div>
+</div>
+<script src="data/data.js"></script>
+<script>
+const D = window.LAB_DATA, $ = s => document.querySelector(s), view = $("#view");
+let range = "all";
+const fmt = d => new Date(d + "T00:00").toLocaleDateString(undefined, {year:"numeric", month:"short", day:"numeric"});
+const status = (m, v) => (m.low != null && v < m.low) ? "low" : (m.high != null && v > m.high) ? "high" : "ok";
+const label = s => ({ok: "In range", low: "Low", high: "High"}[s]);
+const rangeText = m => m.low != null && m.high != null ? `${m.low}–${m.high}` : m.low != null ? `≥ ${m.low}` : `≤ ${m.high}`;
+const last = m => m.results[m.results.length - 1];
+
+function spark(m) {
+  const v = m.results.map(r => r[1]), mn = Math.min(...v), mx = Math.max(...v), w = 200, h = 36;
+  const pts = v.map((y, i) => [i * w / Math.max(v.length - 1, 1), h - 4 - (mx === mn ? .5 : (y - mn) / (mx - mn)) * (h - 8)]);
+  return `<svg viewBox="0 0 ${w} ${h}" style="margin-top:8px"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(p => p.join(",")).join(" ")}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3.5" fill="var(--accent)"/></svg>`;
+}
+
+function home() {
+  const cats = [...new Set(D.metrics.map(m => m.category))];
+  view.innerHTML = cats.map(c => `<h2>${c}</h2><div class="grid">${D.metrics.filter(m => m.category === c).map(m => {
+    const [d, v] = last(m), s = status(m, v);
+    return `<button class="card" data-id="${m.id}"><div class="n">${m.name}<span class="chip ${s}">${label(s)}</span></div><div class="v">${v}<small>${m.unit}</small></div><div class="d">${fmt(d)}</div>${spark(m)}</button>`;
+  }).join("")}</div>`).join("");
+  view.querySelectorAll(".card").forEach(b => b.onclick = () => detail(b.dataset.id));
+}
+
+function detail(id) {
+  const m = D.metrics.find(x => x.id === id);
+  const all = m.results.map(r => ({t: new Date(r[0] + "T00:00").getTime(), d: r[0], v: r[1]}));
+  const end = all.at(-1).t, span = {"6m": 183, "1y": 365, all: 1e5}[range] * 864e5;
+  const pts = all.filter(p => p.t >= end - span);
+  const W = 700, H = 280, L = 44, R = 16, T = 16, B = 30;
+  const vals = pts.map(p => p.v).concat([m.low, m.high].filter(x => x != null));
+  let mn = Math.min(...vals), mx = Math.max(...vals); const pad = (mx - mn || 1) * .15; mn -= pad; mx += pad;
+  const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1;
+  const X = t => L + (pts.length < 2 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
+  const Y = v => T + (1 - (v - mn) / (mx - mn)) * (H - T - B);
+  const bandTop = Y(m.high != null ? m.high : mx), bandBot = Y(m.low != null ? m.low : mn);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = mn + (mx - mn) * i / 4, y = Y(v); g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${v.toFixed(v < 20 ? 1 : 0)}</text>`; }
+  const xl = pts.map(p => `<text x="${X(p.t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--mute)">${new Date(p.t).toLocaleDateString(undefined, {month: "short", year: "2-digit"})}</text>`).join("");
+  const path = pts.map((p, i) => (i ? "L" : "M") + X(p.t) + "," + Y(p.v)).join(" ");
+  const dots = pts.map((p, i) => `<circle class="pt" data-i="${i}" cx="${X(p.t)}" cy="${Y(p.v)}" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="2.5"/>`).join("");
+  const [ld, lv] = last(m), s = status(m, lv);
+  view.innerHTML = `<button class="back">‹ Results</button><div class="panel" style="position:relative">
+    <div class="n" style="font-weight:600">${m.name}</div>
+    <div style="font-size:34px;font-weight:700">${lv}<small style="font-size:15px;color:var(--mute);margin-left:4px">${m.unit}</small> <span class="chip ${s}" style="vertical-align:middle">${label(s)}</span></div>
+    <div class="d" style="color:var(--mute);font-size:13px">${fmt(ld)} · Reference ${rangeText(m)} ${m.unit}</div>
+    <div class="seg">${[["6m","6M"],["1y","1Y"],["all","All"]].map(([k, l]) => `<button data-r="${k}" class="${range === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <svg viewBox="0 0 ${W} ${H}"><rect x="${L}" y="${bandTop}" width="${W - L - R}" height="${Math.max(bandBot - bandTop, 0)}" fill="var(--band)"/>${g}${xl}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+    <div class="tip" id="tip"></div>
+    <table><tr><th>Date</th><th>Value</th><th>Status</th></tr>${[...m.results].reverse().map(r => `<tr><td>${fmt(r[0])}</td><td>${r[1]} ${m.unit}</td><td><span class="chip ${status(m, r[1])}">${label(status(m, r[1]))}</span></td></tr>`).join("")}</table></div>`;
+  view.querySelector(".back").onclick = home;
+  view.querySelectorAll(".seg button").forEach(b => b.onclick = () => { range = b.dataset.r; detail(id); });
+  const tip = $("#tip"), svg = view.querySelector("svg:not(.x)");
+  view.querySelectorAll(".pt").forEach(c => {
+    const show = () => { const p = pts[c.dataset.i], r = c.getBoundingClientRect(), pr = c.closest(".panel").getBoundingClientRect();
+      tip.textContent = `${fmt(p.d)} · ${p.v} ${m.unit}`; tip.style.display = "block";
+      tip.style.left = Math.min(Math.max(r.left - pr.left - 50, 4), pr.width - 150) + "px"; tip.style.top = (r.top - pr.top - 30) + "px"; };
+    c.onmouseenter = show; c.onclick = show; c.onmouseleave = () => tip.style.display = "none";
+  });
+}
+
+function history() {
+  const h = [...D.history].sort((a, b) => b.date.localeCompare(a.date));
+  view.innerHTML = `<h2>Medical history</h2><div class="tl">${h.map(e => `<div class="ev"><div class="t">${fmt(e.date)} · ${e.type}</div><b>${e.title}</b><div style="font-size:14px;color:var(--mute)">${e.notes || ""}</div></div>`).join("")}</div>`;
+}
+
+function tab(n) { $("#t1").classList.toggle("on", n === 1); $("#t2").classList.toggle("on", n === 2); n === 1 ? home() : history(); }
+$("#t1").onclick = () => tab(1); $("#t2").onclick = () => tab(2);
+$("#sb").hidden = !D.sample;
+const n = D.metrics.reduce((a, m) => a + m.results.length, 0);
+$("#sub").textContent = `${D.metrics.length} metrics · ${n} results`;
+tab(1);
+</script>
+</body>
+</html>
